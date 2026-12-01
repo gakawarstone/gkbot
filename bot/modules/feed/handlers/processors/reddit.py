@@ -1,9 +1,12 @@
+from dataclasses import dataclass
 from html import escape
+from typing import Literal
 from urllib.parse import urlparse
 
 from aiogram.types import BufferedInputFile
 from bs4 import BeautifulSoup, Tag
 
+from services.feed_parser import feed_parser
 from services.gkfeed import FeedItem
 from services.http import HttpRequestError, HttpService
 from services.open_graph import OpenGraphService
@@ -28,39 +31,27 @@ def create_reddit_processor(rendering: FeedRendering) -> FeedProcessor:
             return
 
         url = _REDDIT_BASE_URL + "r/" + item.link.split("r/")[-1]
-        soup = BeautifulSoup(await HttpService.get(url), "html.parser")
-        title_tag = soup.find("title")
-        title = title_tag.text.strip() if title_tag else "No title"
-
-        if not soup.find_all(class_="post"):
+        html = await HttpService.get(url)
+        post = await feed_parser.run(_parse_post, html)
+        if post is None:
             return await rendering.send_item(item)
-        if image_url := _find_post_image_url(soup):
-            return await rendering.send_photo(item, image_url, title)
-        if video_url := _find_post_video_url(soup):
-            return await send_video(rendering, item, video_url)
-        if link := _find_post_link(soup):
+        if post.kind == "image":
+            return await rendering.send_photo(item, post.content, post.title)
+        if post.kind == "video":
+            return await send_video(rendering, item, post.content)
+        title = post.title
+        if post.kind == "link":
             await rendering.answer(
                 title.split("-")[0].strip()
                 + f'\n\n<a href="{item.link}">{title.split("-")[-1].strip()}</a>',
                 reply_markup=RedditFeedItemMarkup.get_item_markup(
-                    item.id, link, "Ссылка"
+                    item.id, post.content, "Ссылка"
                 ),
                 disable_web_page_preview=True,
             )
             return
-
-        post_content = soup.find(class_="post_body")
-        if post_content:
-            gallery = soup.find(class_="gallery")
-            if gallery:
-                post_content = gallery
-        if not isinstance(post_content, Tag):
-            post_content = BeautifulSoup("", "html.parser")
         telegraph_url = await TelegraphAPI.create_telegraph_page(
-            title=title.split("-")[0].strip(),
-            content=HtmlToTelegraphContentConverter(_REDDIT_BASE_URL).convert(
-                post_content
-            ),
+            title=title.split("-")[0].strip(), content=post.content
         )
         await rendering.answer(
             f'<b>{title.split("-")[0]}</b>\n\n<a href="{item.link}">{title.split("-")[-1].strip()}</a>',
@@ -156,3 +147,33 @@ def _normalize_link(link: str) -> str:
     if not link.startswith("https"):
         return _REDDIT_BASE_URL + link
     return link
+
+
+@dataclass(frozen=True)
+class _RedditPost:
+    title: str
+    kind: Literal["image", "video", "link", "telegraph"]
+    content: str
+
+
+def _parse_post(html: bytes) -> _RedditPost | None:
+    soup = BeautifulSoup(html, "html.parser")
+    title_tag = soup.find("title")
+    title = title_tag.text.strip() if title_tag else "No title"
+    if not soup.find_all(class_="post"):
+        return None
+    if image_url := _find_post_image_url(soup):
+        return _RedditPost(title, "image", image_url)
+    if video_url := _find_post_video_url(soup):
+        return _RedditPost(title, "video", video_url)
+    if link := _find_post_link(soup):
+        return _RedditPost(title, "link", link)
+    post_content = soup.find(class_="post_body")
+    if post_content:
+        gallery = soup.find(class_="gallery")
+        if gallery:
+            post_content = gallery
+    if not isinstance(post_content, Tag):
+        post_content = BeautifulSoup("", "html.parser")
+    content = HtmlToTelegraphContentConverter(_REDDIT_BASE_URL).convert(post_content)
+    return _RedditPost(title, "telegraph", content)

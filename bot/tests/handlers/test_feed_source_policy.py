@@ -11,7 +11,13 @@ from modules.feed.handlers.messages import ShowFeedItemsHandler
 from modules.feed.handlers.policy import FeedSourcePolicy
 from modules.feed.handlers.processors import FeedProcessor, FeedProcessorRegistry
 from modules.feed.handlers.processors.matching import matches_source_url
-from services.gkfeed import FeedItem, GkfeedApi, GkfeedCredentials, GkfeedItemsPicker
+from services.gkfeed import (
+    FeedItem,
+    FeedItemSummary,
+    GkfeedApi,
+    GkfeedCredentials,
+    GkfeedItemsPicker,
+)
 
 
 @pytest.fixture
@@ -167,12 +173,17 @@ async def test_both_entry_points_apply_policy_before_selection(
         else "https://unknown.invalid/3",
     )
 
-    async def get_items(self: GkfeedApi) -> AsyncGenerator[FeedItem]:
-        yield denied
+    async def get_items(self: GkfeedApi) -> AsyncGenerator[FeedItemSummary]:
+        yield FeedItemSummary(denied.id, denied.feed_id, denied.link, denied.title, "")
         if selected_source != "none":
-            yield allowed
+            yield FeedItemSummary(
+                allowed.id, allowed.feed_id, allowed.link, allowed.title, ""
+            )
 
     monkeypatch.setattr(GkfeedApi, "get_user_items", get_items)
+    monkeypatch.setattr(
+        GkfeedApi, "get_item_by_item_id", AsyncMock(return_value=allowed)
+    )
     monkeypatch.setattr(handler, "_rejected_source_ids", frozenset({"restricted"}))
     with (
         patch.object(
@@ -219,12 +230,20 @@ async def test_picker_preserves_order_and_login_isolation_with_policy(
     second_feed = replace(item, id=2, feed_id=3)
     same_feed = replace(item, id=3)
 
-    async def get_items(self: GkfeedApi) -> AsyncGenerator[FeedItem]:
+    async def get_items(self: GkfeedApi) -> AsyncGenerator[FeedItemSummary]:
         for candidate in (same_feed, denied, second_feed):
-            yield candidate
+            yield FeedItemSummary(
+                candidate.id, candidate.feed_id, candidate.link, candidate.title, ""
+            )
 
     monkeypatch.setattr(GkfeedItemsPicker, "_items_pocket", {})
     monkeypatch.setattr(GkfeedApi, "get_user_items", get_items)
+    items_by_id = {
+        candidate.id: candidate for candidate in (same_feed, denied, second_feed)
+    }
+    monkeypatch.setattr(
+        GkfeedApi, "get_item_by_item_id", AsyncMock(side_effect=items_by_id.get)
+    )
     policy = FeedSourcePolicy(registry, frozenset({"restricted"}))
     first = GkfeedItemsPicker(GkfeedCredentials("first", "password"))
     second = GkfeedItemsPicker(GkfeedCredentials("second", "password"))

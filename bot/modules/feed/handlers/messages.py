@@ -16,7 +16,7 @@ class ShowFeedItemsHandler(GkfeedItemProcessorExtension):
 
     async def handle(self) -> Any:
         if not isinstance(self.event, Message):
-            raise ValueError("event must be Message")  # noqa: TRY004
+            raise TypeError("event must be Message")
 
         await self.event.delete()
 
@@ -38,7 +38,5 @@ class ShowFeedItemsHandler(GkfeedItemProcessorExtension):
                         len(item.text),
                     )
                     tg.create_task(self._process_item(item))
-        except* Exception as exc:  # noqa: BLE001
-            # Preserve the original error instead of exposing TaskGroup's wrapper.
-            for e in exc.exceptions:
-                raise e
+        except ExceptionGroup as error:
+            raise error.exceptions[0]
