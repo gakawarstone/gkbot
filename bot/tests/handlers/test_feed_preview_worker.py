@@ -24,7 +24,7 @@ from services.telegraph import TelegraphAPI
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
 
-@pytest.fixture(scope="module", autouse=True)
+@pytest.fixture(scope="session", autouse=True)
 async def parser() -> AsyncIterator[None]:
     await feed_parser.start()
     try:

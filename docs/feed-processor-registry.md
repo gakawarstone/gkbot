@@ -20,9 +20,10 @@ exception boundary, then call
 `await self._run_processor(item, entry.process, entry.source_id)`.
 The [feed exception contract](feed-processor-exceptions.md) applies unchanged.
 
-Only Discours is registered in this layer. Registry misses use legacy dispatch,
-then the generic web view. Each later migration removes its own legacy entries
-and inheritance while preserving keyboard builders and callback payloads.
+`discours`, `kinogo`, `spoti`, `telegram`, `rezka`, `shiki`, `twitch` and `hltv`
+use the registry. Registry misses use remaining legacy dispatch, then the generic
+web view. Each migrated source retains its keyboard builders and callback payloads.
+See [simple source contracts](feed-simple-processors.md).
 Discours retains the original `https://discours.io` prefix semantics, including
 longer hostnames starting with that text. Hostname validation and new aliases
 remain separate routing changes for task 13.
