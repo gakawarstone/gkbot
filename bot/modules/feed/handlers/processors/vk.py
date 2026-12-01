@@ -1,7 +1,8 @@
 from bs4 import BeautifulSoup, Tag
 
+from services.feed_parser import feed_parser
 from services.gkfeed import FeedItem
-from services.open_graph import OpenGraphService
+from services.open_graph import OpenGraphMetadata, OpenGraphService
 
 from ...ui.keyboards import FeedMarkup
 from ...ui.keyboards.vk import VKFeedVideoItemMarkup
@@ -16,14 +17,13 @@ _DEFAULT_THUMBNAIL_URL = (
 
 def create_vk_processor(rendering: FeedRendering) -> FeedProcessor:
     async def process(item: FeedItem) -> None:
-        soup = await OpenGraphService.get_soup(item.link)
-        metadata = OpenGraphService.parse_soup(soup)
+        html = await OpenGraphService.get_html(item.link)
+        metadata, title, channel_name = await feed_parser.run(_parse_vk_page, html)
         image_url = metadata.image_url
 
         if image_url is None or image_url == _DEFAULT_THUMBNAIL_URL:
             if metadata.description is None:
                 raise FeedMediaExtractionError("VK description meta tag not found")
-            _, channel_name = _parse_title(soup)
             description = metadata.description.replace("<br>", "\n")
             await rendering.answer(
                 f"<b>{description}</b>\n\n<a href='{item.link}'>{channel_name}</a>",
@@ -32,7 +32,6 @@ def create_vk_processor(rendering: FeedRendering) -> FeedProcessor:
             )
             return
 
-        title, channel_name = _parse_title(soup)
         reply_markup = None
         player_url = metadata.video_url
         if (
@@ -71,3 +70,10 @@ def _parse_title(soup: BeautifulSoup) -> tuple[str, str]:
     if len(parts) < 2:
         return tag.text, ""
     return parts[0], parts[1]
+
+
+def _parse_vk_page(html: bytes) -> tuple[OpenGraphMetadata, str, str]:
+    soup = BeautifulSoup(html, "html.parser")
+    metadata = OpenGraphService.parse_soup(soup)
+    title, channel_name = _parse_title(soup)
+    return metadata, title, channel_name

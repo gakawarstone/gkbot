@@ -1,9 +1,11 @@
 from bs4 import BeautifulSoup, Tag
 
+from services.feed_parser import feed_parser
 from services.gkfeed import FeedItem
+from services.http import HttpService
 
 from .._exceptions import FeedMediaExtractionError
-from ._simple_rendering import SendPhoto, get_html_soup
+from ._simple_rendering import SendPhoto
 from .registry import FeedProcessor
 
 
@@ -13,12 +15,16 @@ def _matches_shiki(item: FeedItem) -> bool:
 
 def create_shiki_processor(send_photo: SendPhoto) -> FeedProcessor:
     async def process(item: FeedItem) -> None:
-        soup = await get_html_soup(item.link)
-        media_url = _get_media_url(soup)
-        title_name = _get_title_name(soup)
+        html = await HttpService.get(item.link)
+        media_url, title_name = await feed_parser.run(_parse_shiki_page, html)
         await send_photo(item, media_url, item.text, title_name)
 
     return FeedProcessor("shiki", _matches_shiki, process)
+
+
+def _parse_shiki_page(html: bytes) -> tuple[str, str]:
+    soup = BeautifulSoup(html, "html.parser")
+    return _get_media_url(soup), _get_title_name(soup)
 
 
 def _get_media_url(soup: BeautifulSoup) -> str:

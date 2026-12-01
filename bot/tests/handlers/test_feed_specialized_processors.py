@@ -13,7 +13,6 @@ from aiogram.types import (
     Message,
     URLInputFile,
 )
-from bs4 import BeautifulSoup
 
 from modules.feed.handlers.messages import ShowFeedItemsHandler
 from services.gkfeed import FeedItem, GkfeedCredentials
@@ -99,7 +98,7 @@ def item() -> FeedItem:
 def services(monkeypatch: pytest.MonkeyPatch) -> dict[str, AsyncMock]:
     mocks = {
         "metadata": AsyncMock(return_value=METADATA),
-        "vk_soup": AsyncMock(return_value=BeautifulSoup(VK_HTML, "html.parser")),
+        "vk_soup": AsyncMock(return_value=VK_HTML.encode()),
         "youtube": AsyncMock(
             return_value=YoutubeVideoData("YT title", "Channel", IMAGE_URL)
         ),
@@ -130,7 +129,7 @@ def services(monkeypatch: pytest.MonkeyPatch) -> dict[str, AsyncMock]:
     }
     targets = {
         "metadata": "services.open_graph.OpenGraphService.get",
-        "vk_soup": "services.open_graph.OpenGraphService.get_soup",
+        "vk_soup": "services.open_graph.OpenGraphService.get_html",
         "youtube": "services.youtube.YoutubeApiService.get_video_data",
         "tiktok": "services.tiktok.TikTokService.get_video",
         "sasflix": "services.sasflix.SasflixService.get_audio",
@@ -261,7 +260,7 @@ async def test_vk_text_preserves_line_breaks_and_feed_actions(
     event: MagicMock,
 ) -> None:
     html = '<title>Post title | Channel</title><meta property="og:description" content="Line1&lt;br&gt;Line2">'
-    services["vk_soup"].return_value = BeautifulSoup(html, "html.parser")
+    services["vk_soup"].return_value = html.encode()
     await handler._process_item(replace(item, link=LINKS["vk"]))
     assert payload_rows(event.answer.call_args.kwargs["reply_markup"]) == [
         ["fd:show_all_feed:22"],
