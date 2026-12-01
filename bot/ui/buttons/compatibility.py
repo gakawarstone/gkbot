@@ -8,7 +8,6 @@ from aiogram.types import CallbackQuery
 
 from ui.buttons.porno365 import Porno365DownloadButtonCallbackData
 from ui.buttons.vk import VKDownloadButtonCallbackData
-from utils.vk import parse_vk_reference
 
 _LEGACY_PREFIXES: dict[type[CallbackData], str] = {
     VKDownloadButtonCallbackData: "vkbtn:",
@@ -32,8 +31,7 @@ def unpack_callback[T: CallbackData](model: type[T], payload: str) -> T:
         "use_callback_message_as_status": raw_status == "True",
     }
     if model is VKDownloadButtonCallbackData:
-        reference = parse_vk_reference(value)
-        fields.update(reference_kind=reference.kind, reference_value=reference.value)
+        fields["vk_id"] = value
     else:
         fields["page_url"] = value
     return model.model_validate(fields)

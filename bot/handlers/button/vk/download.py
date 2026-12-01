@@ -1,9 +1,15 @@
 from aiogram import Router
 from aiogram.types import CallbackQuery
 
-from handlers.button.download import DownloadRequest, handle_download
+from handlers.button.download import (
+    DownloadRequest,
+)
+from handlers.button.download import (
+    download as download_media,
+)
 from ui.buttons.compatibility import LegacyDownloadCallbackFilter, unpack_callback
 from ui.buttons.vk import VKDownloadButtonCallbackData
+from utils.vk import reconstruct_vk_url
 
 
 async def download(
@@ -17,12 +23,16 @@ async def download(
             else unpack_callback(VKDownloadButtonCallbackData, payload)
         )
         return DownloadRequest(
-            url=data.reference.download_url,
-            media_type=data.action.media_type,
+            url=reconstruct_vk_url(data.vk_id),
             use_callback_message_as_status=data.use_callback_message_as_status,
+            media_type=data.action.media_type,
         )
 
-    await handle_download(callback, prepare_request, raise_on_invalid_callback=True)
+    await download_media(
+        callback,
+        prepare_request=prepare_request,
+        require_callback=True,
+    )
 
 
 def setup(r: Router) -> None:

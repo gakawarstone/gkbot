@@ -7,24 +7,23 @@ from ui.buttons.vk import (
     VKDownloadButtonBuilder,
     VKDownloadButtonCallbackData,
 )
-from utils.vk import VKReference
 
 
 class VkMarkup:
     @staticmethod
-    def get_download_dialog(reference: VKReference) -> InlineKeyboardMarkup:
+    def get_download_dialog(vk_id: str) -> InlineKeyboardMarkup:
         builder = InlineKeyboardBuilder()
         builder.row(
             VKDownloadButtonBuilder.build(
-                VKDownloadButtonCallbackData.from_reference(
-                    reference,
+                VKDownloadButtonCallbackData(
+                    vk_id=vk_id,
                     action=DownloadAction.audio,
                     use_callback_message_as_status=True,
                 ),
             ),
             VKDownloadButtonBuilder.build(
-                VKDownloadButtonCallbackData.from_reference(
-                    reference,
+                VKDownloadButtonCallbackData(
+                    vk_id=vk_id,
                     action=DownloadAction.video,
                     use_callback_message_as_status=True,
                 ),

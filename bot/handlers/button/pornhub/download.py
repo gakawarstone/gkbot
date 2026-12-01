@@ -1,8 +1,19 @@
 from aiogram import Router
 from aiogram.types import CallbackQuery
 
-from handlers.button.download import DownloadRequest, handle_download
+from handlers.button.download import (
+    DownloadRequest,
+    VideoOptions,
+)
+from handlers.button.download import (
+    download as download_media,
+)
+from services.ytdlp._types import VideoFileInfo
 from ui.buttons.pornhub.download import PornhubDownloadButtonCallbackData
+
+
+async def _video_options(url: str, video: VideoFileInfo) -> VideoOptions:
+    return VideoOptions(has_spoiler=True)
 
 
 async def download(
@@ -17,12 +28,15 @@ async def download(
         )
         return DownloadRequest(
             url=f"https://www.pornhub.com/view_video.php?viewkey={data.ph_video_code}",
-            media_type=data.action.media_type,
             use_callback_message_as_status=data.use_callback_message_as_status,
-            video_options={"has_spoiler": True},
+            media_type=data.action.media_type,
         )
 
-    await handle_download(callback, prepare_request)
+    await download_media(
+        callback,
+        prepare_request=prepare_request,
+        video_options=_video_options,
+    )
 
 
 def setup(r: Router) -> None:

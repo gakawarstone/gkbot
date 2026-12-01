@@ -6,7 +6,7 @@ from ui.buttons.vk import (
     VKDownloadButtonBuilder,
     VKDownloadButtonCallbackData,
 )
-from utils.vk import parse_vk_reference
+from utils.vk import get_vk_id
 
 from . import BaseFeedMarkup, FeedMarkupButtons, FeedMarkupData
 
@@ -17,18 +17,22 @@ class VKFeedVideoItemMarkup(BaseFeedMarkup):
 
     @classmethod
     def get_item_markup(cls, item_id: int, url: str) -> InlineKeyboardMarkup:
-        reference = parse_vk_reference(url)
+        vk_id = get_vk_id(url)
         return InlineKeyboardBuilder(
             [
                 [
                     VKDownloadButtonBuilder.build(
-                        VKDownloadButtonCallbackData.from_reference(
-                            reference, action=DownloadAction.audio
+                        VKDownloadButtonCallbackData(
+                            vk_id=vk_id,
+                            use_callback_message_as_status=False,
+                            action=DownloadAction.audio,
                         ),
                     ),
                     VKDownloadButtonBuilder.build(
-                        VKDownloadButtonCallbackData.from_reference(
-                            reference, action=DownloadAction.video
+                        VKDownloadButtonCallbackData(
+                            vk_id=vk_id,
+                            use_callback_message_as_status=False,
+                            action=DownloadAction.video,
                         ),
                     ),
                 ],

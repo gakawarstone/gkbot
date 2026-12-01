@@ -1,20 +1,26 @@
 from aiogram import Router
 from aiogram.types import CallbackQuery, URLInputFile
 
-from handlers.button.download import DownloadRequest, VideoOptions, handle_download
+from handlers.button.download import (
+    DownloadRequest,
+    VideoOptions,
+)
+from handlers.button.download import (
+    download as download_media,
+)
 from services.youtube import YoutubeApiService
 from services.ytdlp._types import VideoFileInfo
 from ui.buttons.youtube.download import YoutubeDownloadButtonCallbackData
 from utils.strings import remove_emoji
 
 
-async def _prepare_video(url: str, video: VideoFileInfo) -> VideoOptions:
-    data = await YoutubeApiService.get_video_data(url)
-    channel_title = remove_emoji(data.channel_title)
-    return {
-        "caption": f'<b>{video.title}</b>\n\n<a href="{url}">{channel_title}</a>',
-        "thumbnail": URLInputFile(data.thumbnail_url),
-    }
+async def _video_options(url: str, video: VideoFileInfo) -> VideoOptions:
+    video_data = await YoutubeApiService.get_video_data(url)
+    channel_title = remove_emoji(video_data.channel_title)
+    return VideoOptions(
+        caption=f'<b>{video.title}</b>\n\n<a href="{url}">{channel_title}</a>',
+        thumbnail=URLInputFile(video_data.thumbnail_url),
+    )
 
 
 async def download(
@@ -29,12 +35,15 @@ async def download(
         )
         return DownloadRequest(
             url="https://www.youtube.com/watch?v=" + data.yt_video_code,
-            media_type=data.action.media_type,
             use_callback_message_as_status=data.use_callback_message_as_status,
-            prepare_video=_prepare_video,
+            media_type=data.action.media_type,
         )
 
-    await handle_download(callback, prepare_request)
+    await download_media(
+        callback,
+        prepare_request=prepare_request,
+        video_options=_video_options,
+    )
 
 
 def setup(r: Router) -> None:
