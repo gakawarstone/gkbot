@@ -11,7 +11,7 @@ from aiogram.types import BufferedInputFile, CallbackQuery, Message
 
 from modules.feed.handlers.callbacks import ItemEventHandler
 from modules.feed.handlers.messages import ShowFeedItemsHandler
-from modules.feed.handlers.views.reddit import RedditFeedItemView
+from modules.feed.handlers.processors.reddit import _parse_post
 from modules.feed.ui.keyboards import FeedMarkup
 from services.feed_parser import feed_parser
 from services.gkfeed import FeedItem, GkfeedCredentials
@@ -235,7 +235,7 @@ async def test_reddit_fallback_converts_body_before_returning_to_handler(
     answer.assert_awaited_once()
 
     parsed = await feed_parser.run(
-        RedditFeedItemView._parse_post,
+        _parse_post,
         b'<div class="post"><img alt="Post image" src="image"></div>',
     )
     assert parsed is not None
