@@ -5,9 +5,10 @@ from html import escape
 from aiogram.types import BufferedInputFile
 from bs4 import BeautifulSoup, Tag
 
+from services.feed_parser import feed_parser
 from services.gkfeed import FeedItem
 from services.http import HttpService
-from services.open_graph import OpenGraphService
+from services.open_graph import OpenGraphMetadata, OpenGraphService
 
 from ...ui.keyboards import FeedMarkup
 from ._simple_rendering import AnswerBufferedPhoto, SendItem
@@ -22,12 +23,13 @@ def create_hltv_processor(
     answer_photo: AnswerBufferedPhoto, send_item: SendItem
 ) -> FeedProcessor:
     async def process(item: FeedItem) -> None:
-        soup = await OpenGraphService.get_soup(item.link, use_downloader=True)
-        metadata = OpenGraphService.parse_soup(soup)
+        html = await OpenGraphService.get_html(item.link, use_downloader=True)
+        metadata, matchup, match_time = await feed_parser.run(
+            _parse_hltv_page, html, item.title
+        )
         if metadata.image_url is None:
             return await send_item(item)
 
-        matchup, match_time = _get_match_details(soup, metadata.title or item.title)
         image_data = await HttpService.get(_normalize_image_url(metadata.image_url))
         photo = BufferedInputFile(image_data, filename="hltv.png")
         await answer_photo(
@@ -37,6 +39,15 @@ def create_hltv_processor(
         )
 
     return FeedProcessor("hltv", _matches_hltv, process)
+
+
+def _parse_hltv_page(
+    html: bytes, title: str
+) -> tuple[OpenGraphMetadata, str, str | None]:
+    soup = BeautifulSoup(html, "html.parser")
+    metadata = OpenGraphService.parse_soup(soup)
+    matchup, match_time = _get_match_details(soup, metadata.title or title)
+    return metadata, matchup, match_time
 
 
 def _normalize_image_url(image_url: str) -> str:

@@ -10,9 +10,8 @@ Rendering dependencies are passed explicitly:
 - Shikimori and Twitch take `send_photo`.
 - HLTV takes `answer_photo` for a buffered upload and `send_item`.
 
-Callback protocols are defined in `processors._simple_rendering`. Its shared
-HTML fetch helper retains `HttpService.headers` for Kinogo, Spotify and
-Shikimori; replacing it with Open Graph fetching would change those headers.
+Callback protocols are defined in `processors._simple_rendering`. Kinogo,
+Spotify, Shikimori and HLTV parse HTML through the bounded feed parser worker.
 
 Matchers retain the original URL prefixes, including longer hostnames starting
 with those prefixes. Task 13 owns URL-filter changes. Matching performs no
