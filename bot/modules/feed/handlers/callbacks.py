@@ -6,11 +6,10 @@ from services.gkfeed.api import GkfeedApi
 from services.gkfeed.picker import GkfeedItemsPicker
 
 from ..ui.keyboards import FeedMarkup
-from ._base import BaseHandler
 from ._item_processor import GkfeedItemProcessorExtension
 
 
-class ItemEventHandler(GkfeedItemProcessorExtension, BaseHandler):
+class ItemEventHandler(GkfeedItemProcessorExtension):
     async def _parse_callback(self) -> tuple[str, int]:
         data_str = getattr(self.event, "data", None)
 
@@ -54,7 +53,7 @@ class ItemEventHandler(GkfeedItemProcessorExtension, BaseHandler):
     async def _send_one_feed_item(self) -> None:
         picker = GkfeedItemsPicker(await self._gkfeed_credentials)
 
-        if item := await picker.get_next_item():
+        if item := await picker.get_next_item(self._source_policy.allows):
             await self._process_item(item)
         else:
             await self.answer("На данный момент ничего нового")

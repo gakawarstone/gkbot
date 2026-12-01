@@ -1,12 +1,12 @@
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
-from typing import Any
+from typing import Any, ClassVar
 
 from services.gkfeed import FeedItem
 
-from ._base import BaseHandler
 from ._exceptions import RECOVERABLE_FEED_ERRORS
+from .policy import FeedSourcePolicy
 from .processors import FeedProcessorRegistry
 from .processors.discours import create_discours_processor
 from .processors.hltv import create_hltv_processor
@@ -33,8 +33,13 @@ _ITEM_PROCESSOR = Callable[[FeedItem], Awaitable[Any]]
 logger = logging.getLogger(__name__)
 
 
-class GkfeedItemProcessorExtension(BaseWebFeedItemView, BaseHandler):
+class GkfeedItemProcessorExtension(BaseWebFeedItemView):
     _processing_semaphore = asyncio.Semaphore(10)
+    _rejected_source_ids: ClassVar[frozenset[str]] = frozenset()
+
+    @property
+    def _source_policy(self) -> FeedSourcePolicy:
+        return FeedSourcePolicy(self._processor_registry, self._rejected_source_ids)
 
     @property
     def _processor_registry(self) -> FeedProcessorRegistry:
@@ -68,22 +73,12 @@ class GkfeedItemProcessorExtension(BaseWebFeedItemView, BaseHandler):
             )
         )
 
-    @property
-    def _processors(self) -> dict[str, _ITEM_PROCESSOR]:
-        # TODO: create filters for processor matching instead of startswith prefixes.
-        return {}
-
     async def _process_item(self, item: FeedItem) -> None:
         async with self._processing_semaphore:
             entry = self._processor_registry.resolve(item)
             if entry is not None:
                 await self._run_processor(item, entry.process, entry.source_id)
                 return
-
-            for prefix, processor in self._processors.items():
-                if item.link.startswith(prefix):
-                    await self._run_processor(item, processor, processor.__name__)
-                    return
 
             await self._run_processor(
                 item, self._process_base_item, "_process_base_item"

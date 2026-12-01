@@ -6,11 +6,8 @@ from services.http import HttpService
 
 from .._exceptions import FeedMediaExtractionError
 from ._simple_rendering import SendPhoto
+from .matching import matches_source_url
 from .registry import FeedProcessor
-
-
-def _matches_shiki(item: FeedItem) -> bool:
-    return item.link.startswith("https://shikimori")
 
 
 def create_shiki_processor(send_photo: SendPhoto) -> FeedProcessor:
@@ -19,7 +16,13 @@ def create_shiki_processor(send_photo: SendPhoto) -> FeedProcessor:
         media_url, title_name = await feed_parser.run(_parse_shiki_page, html)
         await send_photo(item, media_url, item.text, title_name)
 
-    return FeedProcessor("shiki", _matches_shiki, process)
+    return FeedProcessor(
+        "shiki",
+        lambda item: matches_source_url(
+            item, frozenset({"shikimori.one", "shikimori.me", "shikimori.org"})
+        ),
+        process,
+    )
 
 
 def _parse_shiki_page(html: bytes) -> tuple[str, str]:

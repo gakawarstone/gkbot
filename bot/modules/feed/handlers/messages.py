@@ -6,13 +6,12 @@ from aiogram.types import Message
 
 from services.gkfeed.picker import GkfeedItemsPicker
 
-from ._base import BaseHandler
 from ._item_processor import GkfeedItemProcessorExtension
 
 logger = logging.getLogger(__name__)
 
 
-class ShowFeedItemsHandler(GkfeedItemProcessorExtension, BaseHandler):
+class ShowFeedItemsHandler(GkfeedItemProcessorExtension):
     _items_limit = 1
 
     async def handle(self) -> Any:
@@ -26,7 +25,7 @@ class ShowFeedItemsHandler(GkfeedItemProcessorExtension, BaseHandler):
         try:
             async with asyncio.TaskGroup() as tg:
                 for _ in range(self._items_limit):
-                    item = await picker.get_next_item()
+                    item = await picker.get_next_item(self._source_policy.allows)
 
                     if not item:
                         await self.answer("На данный момент ничего нового")
