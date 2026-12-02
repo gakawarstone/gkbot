@@ -7,7 +7,6 @@ from handlers.button.download import (
 from handlers.button.download import (
     download as download_media,
 )
-from ui.buttons.compatibility import LegacyDownloadCallbackFilter, unpack_callback
 from ui.buttons.vk import VKDownloadButtonCallbackData
 from utils.vk import reconstruct_vk_url
 
@@ -20,7 +19,7 @@ async def download(
         data = (
             callback_data
             if callback_data is not None
-            else unpack_callback(VKDownloadButtonCallbackData, payload)
+            else VKDownloadButtonCallbackData.unpack(payload)
         )
         return DownloadRequest(
             url=reconstruct_vk_url(data.vk_id),
@@ -37,6 +36,3 @@ async def download(
 
 def setup(r: Router) -> None:
     r.callback_query.register(download, VKDownloadButtonCallbackData.filter())
-    r.callback_query.register(
-        download, LegacyDownloadCallbackFilter(VKDownloadButtonCallbackData)
-    )

@@ -10,7 +10,6 @@ from handlers.button.download import (
 )
 from services.porno365 import Porno365Service
 from services.ytdlp._types import VideoFileInfo
-from ui.buttons.compatibility import LegacyDownloadCallbackFilter, unpack_callback
 from ui.buttons.porno365 import Porno365DownloadButtonCallbackData
 
 
@@ -26,7 +25,7 @@ async def download(
         data = (
             callback_data
             if callback_data is not None
-            else unpack_callback(Porno365DownloadButtonCallbackData, payload)
+            else Porno365DownloadButtonCallbackData.unpack(payload)
         )
         return DownloadRequest(
             url=await Porno365Service.get_best_video_url(data.page_url),
@@ -43,6 +42,3 @@ async def download(
 
 def setup(r: Router) -> None:
     r.callback_query.register(download, Porno365DownloadButtonCallbackData.filter())
-    r.callback_query.register(
-        download, LegacyDownloadCallbackFilter(Porno365DownloadButtonCallbackData)
-    )

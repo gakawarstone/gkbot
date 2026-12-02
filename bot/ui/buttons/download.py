@@ -23,9 +23,9 @@ class DownloadAction(StrEnum):
 def _validate_status(value: object) -> bool:
     if isinstance(value, bool):
         return value
-    if isinstance(value, str) and value in {"0", "1", "False", "True"}:
-        return value in {"1", "True"}
-    raise ValueError("Status must be a boolean or 0, 1, False, True")
+    if isinstance(value, str) and value in {"0", "1"}:
+        return value == "1"
+    raise ValueError("Status must be a boolean or 0, 1")
 
 
 CallbackStatus = Annotated[bool, BeforeValidator(_validate_status)]
