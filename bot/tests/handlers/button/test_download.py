@@ -107,7 +107,7 @@ def state(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> DownloadState:
 async def test_failure_cleans_status(
     state: DownloadState, reuse_status: bool, failure: FailureStage
 ) -> None:
-    state.callback.data = f"vkbtn:dlmp4:{reuse_status}:video-50883936_456244451"
+    state.callback.data = f"vk2|dlmp4|{int(reuse_status)}|video-50883936_456244451"
     state.failure = failure
     state.error = RuntimeError("download lifecycle failure")
 
@@ -122,7 +122,7 @@ async def test_failure_cleans_status(
 async def test_youtube_metadata_failure_cleans_download_and_status(
     state: DownloadState,
 ) -> None:
-    state.callback.data = "ytbtn:dlmp4:False:oRxuDeZRFx8"
+    state.callback.data = "ytbtn:dlmp4:0:oRxuDeZRFx8"
     error = ValueError("metadata unavailable")
     state.metadata.side_effect = error
 
@@ -137,7 +137,7 @@ async def test_youtube_metadata_failure_cleans_download_and_status(
 async def test_porno365_resolution_failure_precedes_status(
     state: DownloadState,
 ) -> None:
-    state.callback.data = "p365btn:dlmp4:False:https://porno365.example/video/123"
+    state.callback.data = "p365v2|dlmp4|0|https://porno365.example/video/123"
     error = ValueError("video unavailable")
     state.resolve_url.side_effect = error
 
@@ -153,7 +153,7 @@ async def test_porno365_resolution_failure_precedes_status(
 async def test_audio_failure_cleans_status(
     state: DownloadState, failure: FailureStage
 ) -> None:
-    state.callback.data = "vkbtn:dlmp3:False:video-50883936_456244451"
+    state.callback.data = "vk2|dlmp3|0|video-50883936_456244451"
     state.failure = failure
     state.error = RuntimeError("audio failure")
 
@@ -166,7 +166,7 @@ async def test_audio_failure_cleans_status(
 
 
 async def test_cancellation_cleans_download_and_status(state: DownloadState) -> None:
-    state.callback.data = "vkbtn:dlmp4:False:video-50883936_456244451"
+    state.callback.data = "vk2|dlmp4|0|video-50883936_456244451"
     state.failure = "send"
     state.error = CancelledError()
 
@@ -179,7 +179,7 @@ async def test_cancellation_cleans_download_and_status(state: DownloadState) -> 
 
 
 async def test_youtube_video_keeps_caption_and_thumbnail(state: DownloadState) -> None:
-    state.callback.data = "ytbtn:dlmp4:False:oRxuDeZRFx8"
+    state.callback.data = "ytbtn:dlmp4:0:oRxuDeZRFx8"
     state.metadata.return_value = YoutubeVideoData(
         title="Metadata title",
         channel_title="Channel",
@@ -199,10 +199,10 @@ async def test_youtube_video_keeps_caption_and_thumbnail(state: DownloadState) -
 @pytest.mark.parametrize("source", ["pornhub", "porno365"])
 async def test_adult_video_keeps_spoiler(state: DownloadState, source: str) -> None:
     if source == "pornhub":
-        state.callback.data = "phbtn:dlmp4:False:ph123"
+        state.callback.data = "phbtn:dlmp4:0:ph123"
         await download_pornhub(state.callback)
     else:
-        state.callback.data = "p365btn:dlmp4:False:https://porno365.example/video/123"
+        state.callback.data = "p365v2|dlmp4|0|https://porno365.example/video/123"
         state.resolve_url.return_value = "https://cdn.example/video.mp4"
         await download_porno365(state.callback)
 
