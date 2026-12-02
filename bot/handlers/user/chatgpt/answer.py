@@ -77,16 +77,11 @@ class AnswerHandler(BaseHandler, MarkdownRenderHandlerExtension, FileHandlerExte
         return text
 
     async def _stream_to_message(
-        self, message: Message | StatusMessage, stream: AsyncGenerator[StreamChunk]
+        self, status: StatusMessage, stream: AsyncGenerator[StreamChunk]
     ) -> str:
         reason = ""
         text = ""
-        if isinstance(message, StatusMessage):
-            status = message
-            messages: list[tuple[Message, str]] = []
-        else:
-            status = None
-            messages = [(message, message.html_text or "")]
+        messages: list[tuple[Message, str]] = []
         last_update = time.monotonic()
 
         async for chunk, chunk_type in stream:
@@ -102,48 +97,37 @@ class AnswerHandler(BaseHandler, MarkdownRenderHandlerExtension, FileHandlerExte
                     chunks = [BlockQuote(reason[-500:]).as_html()]
                 else:
                     chunks = split_response(text)
-                await self._update_messages(messages, chunks, status=status)
+                await self._update_messages(status, messages, chunks)
 
         await self._update_messages(
-            messages,
-            split_response(text) or ["Модель не вернула ответ."],
-            status=status,
+            status, messages, split_response(text) or ["Модель не вернула ответ."]
         )
         return text
 
     async def _update_messages(
         self,
+        status: StatusMessage,
         messages: list[tuple[Message, str]],
         chunks: list[str],
-        *,
-        status: StatusMessage | None = None,
     ) -> None:
+        no_preview = LinkPreviewOptions(is_disabled=True)
         for index, chunk in enumerate(chunks):
-            if not messages:
-                assert status is not None
-                message = await status.publish(
-                    chunk,
-                    parse_mode="HTML",
-                    link_preview_options=LinkPreviewOptions(is_disabled=True),
-                )
-            elif index >= len(messages):
-                message = await messages[-1][0].answer(
-                    chunk,
-                    parse_mode="HTML",
-                    link_preview_options=LinkPreviewOptions(is_disabled=True),
-                )
-            else:
+            if index < len(messages):
                 message, previous_text = messages[index]
                 if chunk != previous_text:
                     await message.edit_text(
-                        chunk,
-                        parse_mode="HTML",
-                        link_preview_options=LinkPreviewOptions(is_disabled=True),
+                        chunk, parse_mode="HTML", link_preview_options=no_preview
                     )
-            if index >= len(messages):
-                messages.append((message, chunk))
+                    messages[index] = (message, chunk)
+                continue
+
+            if messages:
+                message = await messages[-1][0].answer(
+                    chunk, parse_mode="HTML", link_preview_options=no_preview
+                )
             else:
-                messages[index] = (message, chunk)
+                message = await status.publish(chunk, link_preview_options=no_preview)
+            messages.append((message, chunk))
 
         # Completing Markdown can remove delimiters and reduce the chunk count.
         while len(messages) > max(1, len(chunks)):

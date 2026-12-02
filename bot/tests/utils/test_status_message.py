@@ -11,7 +11,7 @@ from aiogram.methods import (
 )
 
 from tests.mocks.status import StatusHarness
-from utils.status_message import send_status, temporary_status
+from utils.status_message import temporary_status
 
 
 @pytest.mark.parametrize("chat_type", ["group", "supergroup"])
@@ -116,7 +116,8 @@ async def test_unrelated_or_ambiguous_send_errors_are_not_retried(
         message="timeout" if network_error else "Bad Request: can't parse entities",
     )
     with pytest.raises(error_type):
-        await send_status(harness.message, "Wait")
+        async with temporary_status(harness.message, "Wait"):
+            pytest.fail("A failed send must not start the operation")
     assert len(harness.methods) == 1
 
 

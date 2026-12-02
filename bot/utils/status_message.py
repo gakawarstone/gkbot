@@ -16,7 +16,6 @@ from aiogram.types import (
 )
 
 logger = logging.getLogger(__name__)
-_DEFAULT_PARSE_MODE = Default("parse_mode")
 _DEFAULT_LINK_PREVIEW = Default("link_preview")
 
 
@@ -70,7 +69,6 @@ class StatusMessage:
         self,
         text: str,
         *,
-        parse_mode: str | Default | None = _DEFAULT_PARSE_MODE,
         link_preview_options: LinkPreviewOptions
         | Default
         | None = _DEFAULT_LINK_PREVIEW,
@@ -78,23 +76,25 @@ class StatusMessage:
         """Turn a waiting notice into a persistent generation response."""
         if self._message.ephemeral_message_id is None:
             await self._message.edit_text(
-                text, parse_mode=parse_mode, link_preview_options=link_preview_options
+                text, parse_mode="HTML", link_preview_options=link_preview_options
             )
             self.keep()
             return self._message
         await self.delete()
         return await self._message.answer(
-            text, parse_mode=parse_mode, link_preview_options=link_preview_options
+            text, parse_mode="HTML", link_preview_options=link_preview_options
         )
 
 
-async def send_status(
+@asynccontextmanager
+async def temporary_status(
     message: Message,
     text: str,
     *,
     callback: CallbackQuery | None = None,
     reuse_message: bool = False,
-) -> StatusMessage:
+) -> AsyncIterator[StatusMessage]:
+    status = None
     user = callback.from_user if callback else message.from_user
     if (
         message.chat.type in {ChatType.GROUP, ChatType.SUPERGROUP}
@@ -102,16 +102,17 @@ async def send_status(
         and not user.is_bot
         and (callback is not None or message.sender_chat is None)
     ):
+        callback_id = callback.id if callback else None
         try:
             response = await message.answer(
                 text,
                 ephemeral_message_parameters=EphemeralMessageParameters(
                     receiver_user_id=user.id,
-                    callback_query_id=callback.id if callback else None,
+                    callback_query_id=callback_id,
                 ),
                 # Bot API 10.2 uses these fields; 10.3 uses the object above.
                 receiver_user_id=user.id,
-                callback_query_id=callback.id if callback else None,
+                callback_query_id=callback_id,
             )
         except TelegramBadRequest as error:
             description = error.message.lower()
@@ -129,27 +130,17 @@ async def send_status(
                 raise
         else:
             # Old servers may ignore unknown fields and return a normal Message.
-            return StatusMessage(response, user.id)
+            status = StatusMessage(response, user.id)
 
-    if reuse_message:
+    reuse_existing = status is None and reuse_message
+    if reuse_existing:
         status = StatusMessage(message, user.id if user else None)
-        await status.edit_text(text)
-        return status
-    return StatusMessage(await message.answer(text))
+    elif status is None:
+        status = StatusMessage(await message.answer(text))
 
-
-@asynccontextmanager
-async def temporary_status(
-    message: Message,
-    text: str,
-    *,
-    callback: CallbackQuery | None = None,
-    reuse_message: bool = False,
-) -> AsyncIterator[StatusMessage]:
-    status = await send_status(
-        message, text, callback=callback, reuse_message=reuse_message
-    )
     try:
+        if reuse_existing:
+            await status.edit_text(text)
         yield status
     finally:
         if not status._keep:

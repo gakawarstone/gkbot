@@ -23,6 +23,7 @@ from handlers.user.chatgpt._response import (
 from handlers.user.chatgpt._states import FSM
 from handlers.user.chatgpt.answer import AnswerHandler
 from services.llm.openrouter import StreamChunk
+from utils.status_message import StatusMessage
 
 
 def visible_text(html: str) -> str:
@@ -175,7 +176,9 @@ async def test_stream_sends_bounded_html_and_returns_original_response(
     with patch(
         "handlers.user.chatgpt.answer.time.monotonic", side_effect=lambda: next(ticks)
     ):
-        result = await handler._stream_to_message(message, response_stream(chunks))
+        result = await handler._stream_to_message(
+            StatusMessage(message), response_stream(chunks)
+        )
 
     assert result == text
     assert (
@@ -199,7 +202,7 @@ async def test_completing_markdown_removes_surplus_preview_messages() -> None:
         "handlers.user.chatgpt.answer.time.monotonic", side_effect=lambda: next(ticks)
     ):
         result = await handler._stream_to_message(
-            message,
+            StatusMessage(message),
             response_stream(
                 [StreamChunk(text, "content"), StreamChunk("**", "content")]
             ),
@@ -222,7 +225,7 @@ async def test_empty_or_reason_only_stream_never_edits_empty_text(
         "handlers.user.chatgpt.answer.time.monotonic", side_effect=lambda: next(ticks)
     ):
         result = await AnswerHandler(event=message)._stream_to_message(
-            message, response_stream(chunks)
+            StatusMessage(message), response_stream(chunks)
         )
     assert result == ""
     assert visible_text(message.html_text)
