@@ -54,9 +54,7 @@ class Mdown(VideoUrlExtractor, requests.Session):
             raise ValueError
 
         links = []
-        for link in BeautifulSoup(res.text, "html.parser").find_all(
-            "a", attrs={"target": "_blank"}
-        ):
+        for link in BeautifulSoup(res.text, "html.parser").select("a.download[href]"):
             if isinstance(link, Tag) and link.get("href"):
                 links.append(str(link["href"]))
 

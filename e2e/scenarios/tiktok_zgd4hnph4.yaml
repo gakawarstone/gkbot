@@ -1,0 +1,12 @@
+name: Unavailable TikTok short link ZGd4hNpH4 reports download failure
+timeout: 150
+steps:
+  - send:
+      text: https://vm.tiktok.com/ZGd4hNpH4/
+  - expect:
+      method: sendMessage
+      text: Скачиваю https://vm.tiktok.com/ZGd4hNpH4/
+  - expect:
+      method: editMessageText
+      text: Не получилось скачать https://vm.tiktok.com/ZGd4hNpH4/
+      order: 1

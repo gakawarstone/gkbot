@@ -1,0 +1,12 @@
+name: TikTok Creative Center link sends the ad video
+timeout: 30
+steps:
+  - send:
+      text: https://ads.tiktok.com/business/creativecenter/topads/7683070385843978260/pc/en
+  - expect:
+      method: sendMessage
+      text: Скачиваю https://ads.tiktok.com/business/creativecenter/topads/7683070385843978260/pc/en
+  - expect:
+      method: sendVideo
+      media_type: video
+      filename: video.mp4

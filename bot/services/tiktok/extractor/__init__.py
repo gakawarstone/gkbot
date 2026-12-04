@@ -1,9 +1,13 @@
-from utils.async_for_first_success import async_for_first_success
+from collections.abc import Awaitable, Callable, Sequence
+from subprocess import SubprocessError
+
+from services.http import HttpRequestError
 
 from ..exceptions import TikTokInfoExtractionFailed
 from ..types import InfoVideoTikTok
 from ._base import BaseExtractor
 from .api import ApiExtractor
+from .creative_center import CreativeCenter
 from .exceptions import SourceInfoExtractFailed
 from .gallery_dl import GalleryDl
 from .mdown import Mdown
@@ -13,6 +17,7 @@ from .tikwm import TikWm
 from .ttdownloader import TTDownloader
 from .yt_dlp import YtDlp
 
+_CREATIVE_CENTER = CreativeCenter()
 _EXTRACTORS: list[BaseExtractor] = [
     YtDlp(),
     ApiExtractor("https://api.douyin.wtf"),
@@ -27,24 +32,38 @@ _EXTRACTORS: list[BaseExtractor] = [
 
 
 class TikTokInfoExtractor:
-    async_for_first_success_extractor = async_for_first_success(
-        sources=_EXTRACTORS,
-        inject_as="source",
-        exception_to_continue=SourceInfoExtractFailed,
-        exception_if_all_failed=TikTokInfoExtractionFailed,
-        exception_if_all_failed_inject_args=[1],
-    )
+    @staticmethod
+    def _sources_for(url: str) -> Sequence[BaseExtractor]:
+        if CreativeCenter.ad_link.search(url):
+            return (_CREATIVE_CENTER,)
+        return _EXTRACTORS
 
     @classmethod
-    @async_for_first_success_extractor
-    async def get_video_url(
-        cls, url: str, source: BaseExtractor = _EXTRACTORS[0]
-    ) -> str:
-        return await source.get_video_file_url(url)
+    async def get_video_url(cls, url: str) -> str:
+        for source in cls._sources_for(url):
+            try:
+                return await source.get_video_file_url(url)
+            except SourceInfoExtractFailed:
+                continue
+        raise TikTokInfoExtractionFailed(url)
 
     @classmethod
-    @async_for_first_success_extractor
     async def get_video_info(
-        cls, url: str, source: BaseExtractor = _EXTRACTORS[0]
+        cls,
+        url: str,
+        *,
+        prepare: Callable[[InfoVideoTikTok], Awaitable[None]],
     ) -> InfoVideoTikTok:
-        return await source.get_video_info(url)
+        for source in cls._sources_for(url):
+            try:
+                info = await source.get_video_info(url)
+                await prepare(info)
+            except (
+                SourceInfoExtractFailed,
+                HttpRequestError,
+                SubprocessError,
+                TikTokInfoExtractionFailed,
+            ):
+                continue
+            return info
+        raise TikTokInfoExtractionFailed(url)

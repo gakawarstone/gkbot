@@ -58,13 +58,11 @@ class TikTokService:
 
     @classmethod
     async def get_video(cls, url: str) -> TikTokVideo:
-        if not (info := await TikTokInfoExtractor.get_video_info(url)):
-            raise TikTokInfoExtractionFailed(url)
-
+        info = await TikTokInfoExtractor.get_video_info(
+            url, prepare=cls.__prepare_video_info
+        )
         if info.video_input_file is None:
-            info.video_input_file = await cls.__create_cached_input_file(info)
-
-        await cls.__fill_missing_video_metadata(info)
+            raise TikTokInfoExtractionFailed(url)
 
         return TikTokVideo(
             url=info.video_url,
@@ -75,8 +73,17 @@ class TikTokService:
         )
 
     @classmethod
-    async def __fill_missing_video_metadata(cls, info: InfoVideoTikTok) -> None:
-        if info.height and info.width and info.duration:
+    async def __prepare_video_info(cls, info: InfoVideoTikTok) -> None:
+        if info.video_input_file is None:
+            await cls.__create_cached_input_file(info)
+        else:
+            await cls.__fill_missing_video_metadata(info)
+
+    @classmethod
+    async def __fill_missing_video_metadata(
+        cls, info: InfoVideoTikTok, *, require_video_stream: bool = False
+    ) -> None:
+        if not require_video_stream and info.height and info.width and info.duration:
             return
 
         is_generated_slideshow = bool(info.images_urls and not info.video_url)
@@ -84,15 +91,21 @@ class TikTokService:
             info.height = SlideshowRenderer.SLIDESHOW_HEIGHT
             info.width = SlideshowRenderer.SLIDESHOW_WIDTH
 
-        try:
-            if isinstance(info.video_input_file, FSInputFile):
-                metadata = await VideoMetadataService.get_video_metadata(
-                    str(info.video_input_file.path)
-                )
-            else:
-                return
-        except SubprocessError:
+        if not isinstance(info.video_input_file, FSInputFile):
             return
+        try:
+            metadata = await VideoMetadataService.get_video_metadata(
+                str(info.video_input_file.path)
+            )
+        except SubprocessError:
+            if require_video_stream:
+                raise
+            return
+
+        if require_video_stream and not (
+            metadata.get("height") and metadata.get("width")
+        ):
+            raise TikTokInfoExtractionFailed(info.video_url or "")
 
         if not info.height:
             info.height = metadata.get("height")
@@ -102,16 +115,19 @@ class TikTokService:
             info.duration = metadata.get("duration")
 
     @classmethod
-    async def __create_cached_input_file(cls, info: InfoVideoTikTok) -> FSInputFile:
+    async def __create_cached_input_file(cls, info: InfoVideoTikTok) -> None:
         video = await HttpService.get(info.video_url) if info.video_url else None
         cache_dir = _TikTokCacheDir()
         prepared = asyncio.create_task(cls.__prepare_video(info, cache_dir, video))
         scheduled = False
         try:
             await cls.__wait_for_preparation(prepared)
+            info.video_input_file = _TikTokInputFile(cache_dir)
+            await cls.__fill_missing_video_metadata(
+                info, require_video_stream=video is not None
+            )
             await cache_dir.delete_after(minutes=5)
             scheduled = True
-            return _TikTokInputFile(cache_dir)
         finally:
             if not scheduled:
                 await cache_dir._delete()

@@ -1,6 +1,7 @@
 import asyncio
 import pickle
 import threading
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from subprocess import CalledProcessError
 from unittest.mock import AsyncMock
@@ -17,7 +18,7 @@ from services.schedule import Schedule, Task
 from services.slideshow import SlideshowRenderer
 from services.tiktok import TikTokService, _TikTokCacheDir
 from services.tiktok.exceptions import TikTokInfoExtractionFailed
-from services.tiktok.extractor import TikTokInfoExtractor
+from services.tiktok.extractor import _EXTRACTORS, TikTokInfoExtractor
 from services.tiktok.types import InfoVideoTikTok
 from services.video_metadata import VideoMetadataService
 
@@ -43,9 +44,7 @@ async def scheduled(monkeypatch: pytest.MonkeyPatch) -> list[Task]:
 async def get_video(
     info: InfoVideoTikTok, monkeypatch: pytest.MonkeyPatch
 ) -> FSInputFile:
-    monkeypatch.setattr(
-        TikTokInfoExtractor, "get_video_info", AsyncMock(return_value=info)
-    )
+    mock_video_info(info, monkeypatch)
     monkeypatch.setattr(
         VideoMetadataService,
         "get_video_metadata",
@@ -55,6 +54,49 @@ async def get_video(
     assert isinstance(video.input_file, FSInputFile)
     assert (video.height, video.width, video.duration) == (1080, 720, 9)
     return video.input_file
+
+
+def mock_video_info(info: InfoVideoTikTok, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def get_info(
+        url: str, *, prepare: Callable[[InfoVideoTikTok], Awaitable[None]]
+    ) -> InfoVideoTikTok:
+        await prepare(info)
+        return info
+
+    monkeypatch.setattr(TikTokInfoExtractor, "get_video_info", get_info)
+
+
+async def test_html_response_falls_back_to_next_provider(
+    cache_root: Path, scheduled: list[Task], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    html_url = "https://example.invalid/error-page"
+    input_file = FSInputFile(cache_root / "video.mp4")
+    monkeypatch.setattr(
+        _EXTRACTORS[0],
+        "get_video_info",
+        AsyncMock(
+            return_value=InfoVideoTikTok(html_url, None, None, None, 480, 640, 12)
+        ),
+    )
+    monkeypatch.setattr(
+        _EXTRACTORS[1],
+        "get_video_info",
+        AsyncMock(
+            return_value=InfoVideoTikTok(None, input_file, None, None, 1080, 720, 9)
+        ),
+    )
+    monkeypatch.setattr(
+        HttpService,
+        "get",
+        AsyncMock(return_value=b"<!doctype html><title>Error</title>"),
+    )
+
+    video = await TikTokService.get_video("https://example.invalid/tiktok")
+
+    assert video.input_file is input_file
+    assert (video.height, video.width, video.duration) == (1080, 720, 9)
+    assert list(cache_root.iterdir()) == []
+    assert scheduled == []
 
 
 async def test_download_writes_off_loop_and_survives_return(
@@ -141,13 +183,16 @@ async def test_failed_preparation_cleans_directory(
             AsyncMock(side_effect=error),
         )
     elif failure == "schedule":
+        monkeypatch.setattr(
+            VideoMetadataService,
+            "get_video_metadata",
+            AsyncMock(return_value={"height": 1080, "width": 720}),
+        )
         monkeypatch.setattr(Schedule, "run_task_after", AsyncMock(side_effect=error))
     else:
         info = InfoVideoTikTok(None, None, None, None)
         error = TikTokInfoExtractionFailed("")
-    monkeypatch.setattr(
-        TikTokInfoExtractor, "get_video_info", AsyncMock(return_value=info)
-    )
+    mock_video_info(info, monkeypatch)
     with pytest.raises(type(error)):
         await TikTokService.get_video("https://example.invalid/tiktok")
     assert list(cache_root.iterdir()) == []
@@ -169,14 +214,8 @@ async def test_cancelled_write_finishes_before_cleanup(
 
     monkeypatch.setattr(CacheDir, "save_file", save)
     monkeypatch.setattr(HttpService, "get", AsyncMock(return_value=b"video"))
-    monkeypatch.setattr(
-        TikTokInfoExtractor,
-        "get_video_info",
-        AsyncMock(
-            return_value=InfoVideoTikTok(
-                "https://example.invalid/video", None, None, None
-            )
-        ),
+    mock_video_info(
+        InfoVideoTikTok("https://example.invalid/video", None, None, None), monkeypatch
     )
     task = asyncio.create_task(
         TikTokService.get_video("https://example.invalid/tiktok")
@@ -229,9 +268,7 @@ async def test_existing_input_file_and_metadata_are_preserved(
 ) -> None:
     input_file = FSInputFile(cache_root / "existing.mp4")
     info = InfoVideoTikTok(None, input_file, None, None, 480, 640, 12)
-    monkeypatch.setattr(
-        TikTokInfoExtractor, "get_video_info", AsyncMock(return_value=info)
-    )
+    mock_video_info(info, monkeypatch)
     metadata = AsyncMock()
     monkeypatch.setattr(VideoMetadataService, "get_video_metadata", metadata)
     video = await TikTokService.get_video("https://example.invalid/tiktok")
@@ -254,11 +291,7 @@ async def test_cancelled_slideshow_finishes_before_cleanup(
 
     monkeypatch.setattr(SlideshowRenderer, "download_and_prepare_images", AsyncMock())
     monkeypatch.setattr(FfmpegRunner, "run", run)
-    monkeypatch.setattr(
-        TikTokInfoExtractor,
-        "get_video_info",
-        AsyncMock(return_value=InfoVideoTikTok(None, None, None, ["image"])),
-    )
+    mock_video_info(InfoVideoTikTok(None, None, None, ["image"]), monkeypatch)
     task = asyncio.create_task(
         TikTokService.get_video("https://example.invalid/tiktok")
     )
@@ -282,11 +315,7 @@ async def test_metadata_probe_failure_keeps_uploadable_file(
     cache_root: Path, scheduled: list[Task], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(HttpService, "get", AsyncMock(return_value=b"video"))
-    monkeypatch.setattr(
-        TikTokInfoExtractor,
-        "get_video_info",
-        AsyncMock(return_value=InfoVideoTikTok(None, None, None, ["image"])),
-    )
+    mock_video_info(InfoVideoTikTok(None, None, None, ["image"]), monkeypatch)
 
     async def run(command: list[str]) -> None:
         Path(command[-1]).write_bytes(b"slideshow")
