@@ -7,7 +7,8 @@ from typing import Literal
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from aiogram.types import CallbackQuery, FSInputFile, Message
+from aiogram.methods import DeleteEphemeralMessage, SendMessage
+from aiogram.types import CallbackQuery, Chat, FSInputFile, Message, User
 
 from handlers.button.pornhub.download import download as download_pornhub
 from handlers.button.porno365.download import download as download_porno365
@@ -17,6 +18,7 @@ from services.porno365 import Porno365Service
 from services.youtube import YoutubeApiService, YoutubeVideoData
 from services.ytdlp import YtdlpDownloader
 from services.ytdlp._types import AudioFileInfo, VideoFileInfo
+from tests.mocks.status import StatusHarness
 
 type FailureStage = Literal["download", "send", "cleanup"]
 
@@ -41,7 +43,14 @@ class DownloadState:
 def state(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> DownloadState:
     message = MagicMock(spec=Message)
     status = MagicMock(spec=Message)
-    callback = MagicMock(spec=CallbackQuery, message=message)
+    message.chat = Chat(id=42, type="private")
+    message.ephemeral_message_id = None
+    status.ephemeral_message_id = None
+    callback = MagicMock(
+        spec=CallbackQuery,
+        message=message,
+        from_user=User(id=7, is_bot=False, first_name="Requester"),
+    )
     state = DownloadState(
         callback=callback,
         visible_messages={"callback"},
@@ -209,3 +218,30 @@ async def test_adult_video_keeps_spoiler(state: DownloadState, source: str) -> N
     call = state.callback.message.answer_video.await_args
     assert call is not None
     assert call.kwargs["has_spoiler"] is True
+
+
+async def test_group_download_status_is_visible_only_to_callback_user(
+    state: DownloadState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    transport = StatusHarness(monkeypatch)
+    callback = transport.callback.model_copy(
+        update={
+            "data": "ytbtn:dlmp4:True:oRxuDeZRFx8",
+            "message": transport.response(1),
+        }
+    )
+    state.metadata.return_value = YoutubeVideoData(
+        title="Metadata title",
+        channel_title="Channel",
+        thumbnail_url="https://example.com/thumb.jpg",
+    )
+
+    await download_youtube(callback)
+
+    send, _, delete = transport.methods
+    assert isinstance(send, SendMessage)
+    assert send.ephemeral_message_parameters is not None
+    assert send.ephemeral_message_parameters.receiver_user_id == transport.user.id
+    assert send.ephemeral_message_parameters.callback_query_id == callback.id
+    assert isinstance(delete, DeleteEphemeralMessage)
+    assert delete.receiver_user_id == transport.user.id
