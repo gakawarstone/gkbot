@@ -2,6 +2,14 @@ from typing import ClassVar
 
 from ._types import DownloadOptions
 
+# When a parallel fragment fails, yt-dlp can reuse an already deleted
+# fragment path. Keep the serial default and retry instead of skipping gaps.
+_VK_DOWNLOAD_OPTIONS = {
+    "fragment_retries": 5,
+    "skip_unavailable_fragments": False,
+    "force_ipv4": True,
+}
+
 
 class AudioDownloadOptions(DownloadOptions):
     youtube: ClassVar[dict] = {
@@ -14,8 +22,7 @@ class AudioDownloadOptions(DownloadOptions):
 
     vk: ClassVar[dict] = {
         "format": "ba",
-        "concurrent_fragment_downloads": 100,
-        "force_ipv4": True,
+        **_VK_DOWNLOAD_OPTIONS,
     }
 
 
@@ -50,6 +57,5 @@ class VideoDownloadOptions(DownloadOptions):
 
     vk: ClassVar[dict] = {
         "format": "bv[ext=mp4]+ba[ext=m4a]/b[ext=mp4]",
-        "concurrent_fragment_downloads": 100,
-        "force_ipv4": True,
+        **_VK_DOWNLOAD_OPTIONS,
     }
