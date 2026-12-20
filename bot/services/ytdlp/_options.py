@@ -2,9 +2,8 @@ from typing import ClassVar
 
 from ._types import DownloadOptions
 
-# When a parallel fragment fails, yt-dlp can reuse an already deleted
-# fragment path. Keep the serial default and retry instead of skipping gaps.
 _VK_DOWNLOAD_OPTIONS = {
+    "concurrent_fragment_downloads": 100,
     "fragment_retries": 5,
     "skip_unavailable_fragments": False,
     "force_ipv4": True,

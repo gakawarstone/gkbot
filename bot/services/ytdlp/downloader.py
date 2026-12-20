@@ -7,6 +7,7 @@ from subprocess import SubprocessError
 from typing import Any, cast
 
 import yt_dlp
+from yt_dlp.utils import DownloadError, ExtractorError
 
 from services.audio import AudioService
 from services.video_conversion import VideoConversionService
@@ -124,9 +125,29 @@ class YtdlpDownloader:
 
         # Finish the writer, including YoutubeDL.close(), before cancellation can
         # reach download_video/download_audio's directory cleanup.
-        output_path = await wait_for_completion(
-            async_wrap(cls._download_file_sync)(url, opts)
-        )
+        download = async_wrap(cls._download_file_sync)
+        try:
+            output_path = await wait_for_completion(download(url, opts.copy()))
+        except (DownloadError, FileNotFoundError, ValueError) as error:
+            if (
+                source not in (DownloadSource.VK, DownloadSource.VK_CLIP)
+                or opts.get("concurrent_fragment_downloads", 1) <= 1
+                or isinstance(error.__context__, ExtractorError)
+            ):
+                raise
+            # A failed fragment can close yt-dlp's output while other threads
+            # are still writing, masking the original download error.
+            if isinstance(error, ValueError) and "closed file" not in str(error):
+                raise
+
+            # Never resume a possibly corrupt .part or .ytdl from the first run.
+            output = Path(opts["outtmpl"])
+            retry_opts = {
+                **opts,
+                "concurrent_fragment_downloads": 1,
+                "outtmpl": str(output.parent / "retry" / output.name),
+            }
+            output_path = await wait_for_completion(download(url, retry_opts))
 
         if source.needs_video_conversion:
             base, _ = os.path.splitext(output_path)
