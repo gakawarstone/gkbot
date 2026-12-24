@@ -2,11 +2,12 @@ import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from pathlib import Path
 from subprocess import SubprocessError
 from typing import Any, cast
 
 import yt_dlp
-from aiogram.types import FSInputFile, InputFile, URLInputFile
+from yt_dlp.utils import DownloadError, ExtractorError
 
 from services.audio import AudioService
 from services.video_conversion import VideoConversionService
@@ -37,15 +38,15 @@ class YtdlpDownloader:
         opts, cache_dir = YtDlpOptionsManager.choose_audio_options(source)
         try:
             file = await cls._download_file(url, opts, source)
-            if isinstance(file, URLInputFile):
-                output_path = cast(str, opts["outtmpl"])
+            if isinstance(file, str):
+                output_path = Path(cast(str, opts["outtmpl"]))
                 await AudioService.download_and_prepare_audio(
-                    file.url, os.path.dirname(output_path)
+                    file, str(output_path.parent)
                 )
-                file = FSInputFile(output_path)
+                file = output_path
 
             yield AudioFileInfo(
-                input_file=file,
+                path=file,
                 duration=info.duration,
                 title=info.title,
             )
@@ -65,7 +66,7 @@ class YtdlpDownloader:
             info = await cls._fill_missing_metadata(info, file)
 
             yield VideoFileInfo(
-                input_file=file,
+                file=file,
                 duration=info.duration,
                 title=info.title,
                 height=info.height,
@@ -79,15 +80,13 @@ class YtdlpDownloader:
 
     @classmethod
     async def _fill_missing_metadata(
-        cls, info: _YtDlpInfo, file: InputFile
+        cls, info: _YtDlpInfo, file: Path | str
     ) -> _YtDlpInfo:
-        if not isinstance(file, FSInputFile) or (
-            info.duration and info.height and info.width
-        ):
+        if isinstance(file, str) or (info.duration and info.height and info.width):
             return info
 
         try:
-            metadata = await VideoMetadataService.get_video_metadata(str(file.path))
+            metadata = await VideoMetadataService.get_video_metadata(str(file))
         except SubprocessError:
             return info
 
@@ -120,16 +119,35 @@ class YtdlpDownloader:
     @classmethod
     async def _download_file(
         cls, url: str, opts: dict[str, Any], source: DownloadSource
-    ) -> InputFile:
+    ) -> Path | str:
         if source.uses_worker:
-            url = await download_video(url, opts)
-            return URLInputFile(url)
+            return await download_video(url, opts)
 
         # Finish the writer, including YoutubeDL.close(), before cancellation can
         # reach download_video/download_audio's directory cleanup.
-        output_path = await wait_for_completion(
-            async_wrap(cls._download_file_sync)(url, opts)
-        )
+        download = async_wrap(cls._download_file_sync)
+        try:
+            output_path = await wait_for_completion(download(url, opts.copy()))
+        except (DownloadError, FileNotFoundError, ValueError) as error:
+            if (
+                source not in (DownloadSource.VK, DownloadSource.VK_CLIP)
+                or opts.get("concurrent_fragment_downloads", 1) <= 1
+                or isinstance(error.__context__, ExtractorError)
+            ):
+                raise
+            # A failed fragment can close yt-dlp's output while other threads
+            # are still writing, masking the original download error.
+            if isinstance(error, ValueError) and "closed file" not in str(error):
+                raise
+
+            # Never resume a possibly corrupt .part or .ytdl from the first run.
+            output = Path(opts["outtmpl"])
+            retry_opts = {
+                **opts,
+                "concurrent_fragment_downloads": 1,
+                "outtmpl": str(output.parent / "retry" / output.name),
+            }
+            output_path = await wait_for_completion(download(url, retry_opts))
 
         if source.needs_video_conversion:
             base, _ = os.path.splitext(output_path)
@@ -139,7 +157,7 @@ class YtdlpDownloader:
             )
             output_path = converted_path
 
-        return FSInputFile(output_path)
+        return Path(output_path)
 
     @staticmethod
     def _extract_info_sync(url: str) -> Any:
