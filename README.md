@@ -60,3 +60,20 @@ Optional integrations:
 - `TELEGRAPH_API_KEY`
 - `OPENROUTER_API_KEY`
 - `API_SERVER_URL`
+
+### Inline TikTok videos
+
+Set `GKUPLOAD_URL` to the public HTTPS base URL of gkupload (omit
+`/files`) and supply `GKUPLOAD_JWT_SECRET` through the deployment secret
+store. It must match the service's HS256 writer secret (at least 32 bytes).
+This grants write and delete access. Use a trusted deployment.
+
+The bot uploads the converted MP4 (up to 20,000,000 bytes) and a JPEG
+preview under separate random IDs. Anyone with a link can fetch the file.
+Both uploads expire after 48 hours, including a preview left by a failed
+video upload. Telegram can cache the inline video result for 24 hours.
+
+Without upload credentials or on failure, the bot tries external video
+providers. Set `TIKTOK_THUMBNAIL_URL` to a public JPEG to send those results
+as videos. Otherwise the fallback sends a video link. Direct messages
+and feed items continue to upload files through the Bot API.

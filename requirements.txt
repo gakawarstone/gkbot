@@ -104,6 +104,8 @@ pydantic==2.12.5
     #   tortoise-orm
 pydantic-core==2.41.5
     # via pydantic
+pyjwt==2.15.1
+    # via gkbot
 pypika-tortoise==0.1.6
     # via tortoise-orm
 python-dotenv==1.2.2
