@@ -2,10 +2,10 @@ from aiogram.types import InlineKeyboardMarkup
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from ui.buttons.delete_message import deleteMessageButton
+from ui.buttons.download import DownloadAction
 from ui.buttons.vk import (
     VKDownloadButtonBuilder,
     VKDownloadButtonCallbackData,
-    VKDownloadButtonData,
 )
 
 
@@ -15,12 +15,18 @@ class VkMarkup:
         builder = InlineKeyboardBuilder()
         builder.row(
             VKDownloadButtonBuilder.build(
-                button_data=VKDownloadButtonData.audio,
-                callback_data=VKDownloadButtonCallbackData(vk_id, True),
+                VKDownloadButtonCallbackData(
+                    vk_id=vk_id,
+                    action=DownloadAction.audio,
+                    use_callback_message_as_status=True,
+                ),
             ),
             VKDownloadButtonBuilder.build(
-                button_data=VKDownloadButtonData.video,
-                callback_data=VKDownloadButtonCallbackData(vk_id, True),
+                VKDownloadButtonCallbackData(
+                    vk_id=vk_id,
+                    action=DownloadAction.video,
+                    use_callback_message_as_status=True,
+                ),
             ),
             deleteMessageButton,
         )
