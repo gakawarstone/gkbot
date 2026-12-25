@@ -74,6 +74,6 @@ Both uploads expire after 48 hours, including a preview left by a failed
 video upload. Telegram can cache the inline video result for 24 hours.
 
 Without upload credentials or on failure, the bot tries external video
-providers. Set `TIKTOK_THUMBNAIL_URL` to a public JPEG to send those results
-as videos. Otherwise the fallback sends a video link. Direct messages
-and feed items continue to upload files through the Bot API.
+providers. If a provider returns a video without a preview, the inline
+result offers to send the video link. Direct messages and feed items
+continue to upload files through the Bot API.

@@ -8,7 +8,6 @@ from aiogram.types import (
     InputTextMessageContent,
 )
 
-from configs import env
 from extensions.handlers.query.failed import async_return_failed_result_if
 from filters.tiktok import TikTokVideoLink
 from services.tiktok import TikTokInfoExtractionFailed, TikTokService
@@ -25,7 +24,6 @@ async def _get_results(query: InlineQuery) -> ResultsType:
     link = query.query.split(" ")[0]
     video_url, thumbnail_url = await TikTokService.get_inline_video(link)
     result_id = hashlib.md5(query.query.encode()).hexdigest()
-    thumbnail_url = thumbnail_url or env.TIKTOK_THUMBNAIL_URL
     if not thumbnail_url:
         return [
             InlineQueryResultArticle(
