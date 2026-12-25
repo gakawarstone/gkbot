@@ -60,17 +60,12 @@ class BaseExtractor(ABC):
     async def _extract_video_data(self, url: str) -> ExtractedVideoData:
         """Obtain provider data; leave defaults and exception translation here."""
 
-    async def get_video_file_url(self, url: str) -> str:
-        """Compatibility entry point for callers that require a public URL.
-
-        File-only and slideshow providers fail through the same contract so
-        callers can continue to another provider.
-        """
+    async def get_inline_video(self, url: str) -> tuple[str, str | None]:
         with self._translate_errors():
             info = await self.get_video_info(url)
             if not info.video_url:
                 raise ValueError("Provider did not return a public video URL")
-            return info.video_url
+            return info.video_url, None
 
     @contextmanager
     def _translate_errors(self) -> Iterator[None]:

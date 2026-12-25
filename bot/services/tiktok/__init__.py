@@ -8,7 +8,7 @@ from services.slideshow import SlideshowRenderer
 from services.video_metadata import VideoMetadataService
 from utils.async_cleanup import wait_for_completion
 
-from .exceptions import TikTokInfoExtractionFailed, TikTokVideoUrlExtractionFailed
+from .exceptions import TikTokInfoExtractionFailed
 from .extractor import TikTokInfoExtractor
 from .types import InfoVideoTikTok, TikTokVideo
 
@@ -19,10 +19,8 @@ class _TikTokCacheDir(ReadProtectedCacheDir):
 
 class TikTokService:
     @classmethod
-    async def get_video_url(cls, url: str) -> str:
-        if video_url := await TikTokInfoExtractor.get_video_url(url):
-            return video_url
-        raise TikTokVideoUrlExtractionFailed(url)
+    async def get_inline_video(cls, url: str) -> tuple[str, str | None]:
+        return await TikTokInfoExtractor.get_inline_video(url)
 
     @classmethod
     async def get_video(cls, url: str) -> TikTokVideo:
