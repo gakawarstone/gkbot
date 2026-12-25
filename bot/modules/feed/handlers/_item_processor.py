@@ -7,7 +7,7 @@ from services.gkfeed import FeedItem
 
 from ._base import BaseHandler
 from ._exceptions import RECOVERABLE_FEED_ERRORS
-from .views.base import BaseWebFeedItemView
+from .views.base import FEED_ERROR_SUFFIX, BaseWebFeedItemView
 from .views.discours import DiscoursFeedItemView
 from .views.hltv import HltvFeedItemView
 from .views.instagram import InstagramFeedItemView
@@ -86,6 +86,12 @@ class GkfeedItemProcessorExtension(
 
     async def _process_item(self, item: FeedItem) -> None:
         async with self._processing_semaphore:
+            if item.link.endswith(FEED_ERROR_SUFFIX):
+                await self._run_processor(
+                    item, self._process_feed_error_item, "_process_feed_error_item"
+                )
+                return
+
             for prefix, processor in self._processors.items():
                 if item.link.startswith(prefix):
                     await self._run_processor(item, processor, processor.__name__)

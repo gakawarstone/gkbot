@@ -19,6 +19,7 @@ from services.http import HttpService
 from services.matreshka import MatreshkaService
 from services.open_graph import OpenGraphService
 from services.telegraph import TelegraphAPI
+from services.youtube import YoutubeApiService
 from workers.feed_parser import feed_parser
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
@@ -157,6 +158,45 @@ async def test_source_previews_keep_media_and_captions(
         "reply_markup"
     ] == FeedMarkup.get_item_markup(1, 2)
     event.bot.send_message.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "feed_url",
+    [
+        "https://www.youtube.com/@name",
+        "https://www.pornhub.com/model/name",
+        "https://example.invalid/feed",
+    ],
+)
+async def test_feed_error_is_shown_without_contacting_provider(
+    monkeypatch: pytest.MonkeyPatch, feed_url: str
+) -> None:
+    http_get = AsyncMock()
+    youtube_get = AsyncMock()
+    monkeypatch.setattr(HttpService, "get", http_get)
+    monkeypatch.setattr(YoutubeApiService, "get_video_data", youtube_get)
+    event = await show_item(
+        FeedItem(
+            1,
+            2,
+            f'{feed_url}?a="1"&b=2#feed-error',
+            "⚠️ <Tom & Co> is not updating",
+            "Limit <1 & retry.",
+        ),
+        monkeypatch,
+    )
+
+    event.answer.assert_awaited_once_with(
+        "<b>⚠️ &lt;Tom &amp; Co&gt; is not updating</b>\n\n"
+        "Limit &lt;1 &amp; retry.\n\n"
+        f'<a href="{feed_url}?a=&quot;1&quot;&amp;b=2">Link</a>',
+        reply_markup=FeedMarkup.get_item_markup(1, 2),
+        disable_web_page_preview=True,
+    )
+    event.answer_photo.assert_not_awaited()
+    event.bot.send_message.assert_not_awaited()
+    http_get.assert_not_awaited()
+    youtube_get.assert_not_awaited()
 
 
 async def test_vk_text_preview(monkeypatch: pytest.MonkeyPatch) -> None:
