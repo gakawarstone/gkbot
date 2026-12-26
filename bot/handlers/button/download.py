@@ -9,6 +9,7 @@ from aiogram.types import CallbackQuery, FSInputFile, InaccessibleMessage, Input
 from services.ytdlp import YtdlpDownloader
 from services.ytdlp._types import VideoFileInfo
 from ui.media import media_input_file
+from utils.status_message import temporary_status
 
 type MediaType = Literal["audio", "video"]
 
@@ -56,15 +57,12 @@ async def download(
 
     request = await prepare_request(callback.data)
     message = callback.message
-    if request.use_callback_message_as_status:
-        status_message = message
-    else:
-        status_message = await message.answer("Cкачиваю " + request.url)
-
-    try:
-        if request.use_callback_message_as_status:
-            await status_message.edit_text("Cкачиваю " + request.url)
-
+    async with temporary_status(
+        message,
+        "Cкачиваю " + request.url,
+        callback=callback,
+        reuse_message=request.use_callback_message_as_status,
+    ):
         if request.media_type == "audio":
             async with YtdlpDownloader.download_audio(request.url) as audio:
                 await message.answer_audio(
@@ -90,5 +88,3 @@ async def download(
                     thumbnail=options.thumbnail,
                     has_spoiler=options.has_spoiler,
                 )
-    finally:
-        await status_message.delete()
