@@ -37,10 +37,10 @@ class TikTokInfoExtractor:
 
     @classmethod
     @async_for_first_success_extractor
-    async def get_video_url(
+    async def get_inline_video(
         cls, url: str, source: BaseExtractor = _EXTRACTORS[0]
-    ) -> str:
-        return await source.get_video_file_url(url)
+    ) -> tuple[str, str | None]:
+        return await source.get_inline_video(url)
 
     @classmethod
     @async_for_first_success_extractor

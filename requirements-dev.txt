@@ -41,6 +41,7 @@ pycryptodomex==3.23.0
 pydantic==2.12.5
 pydantic-core==2.41.5
 pygments==2.19.2
+pyjwt==2.15.1
 pypika-tortoise==0.1.6
 pyright==1.1.408
 pytest==9.0.2

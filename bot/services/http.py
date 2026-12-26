@@ -140,6 +140,15 @@ class HttpService:
             return await cls._read_json(response)
 
     @classmethod
+    async def put_bytes(cls, url: str, data: bytes, headers: dict[str, str]) -> dict:
+        async with cls._request(
+            "PUT", url, headers, data=data, allow_redirects=False
+        ) as response:
+            if response.status not in (200, 201):
+                raise HttpRequestError(f"Unexpected PUT status: {response.status}")
+            return await cls._read_json(response)
+
+    @classmethod
     async def post(
         cls, url: str, body: dict, headers: dict[str, str] | None = headers
     ) -> bytes:

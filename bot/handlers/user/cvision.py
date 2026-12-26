@@ -14,6 +14,7 @@ from extensions.handlers.message.one_time_extension import (
     OneTimeMessageHandlerExtension,
 )
 from services.agents.image_explainer import ImageExplainer
+from ui.image_description import IMAGE_DESCRIPTION_FORMAT
 from utils.status_message import temporary_status
 
 
@@ -45,7 +46,9 @@ class AnswerHandler(MarkdownRenderHandlerExtension, FileHandlerExtension):
             response: Message | None = None
             text = ""
             last_update = time.time()
-            async for chunk in ImageExplainer.explain(image_bytes):
+            async for chunk in ImageExplainer.explain(
+                image_bytes, response_instructions=IMAGE_DESCRIPTION_FORMAT
+            ):
                 text += chunk
                 now = time.time()
                 if text and now - last_update >= 0.5:

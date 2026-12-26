@@ -2,10 +2,10 @@ from abc import ABC, abstractmethod
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import ClassVar
 from urllib.parse import urlsplit, urlunsplit
 
-from aiogram.types import InputFile
 from aiohttp import ClientError
 
 from services.http import HttpRequestError, HttpService
@@ -19,7 +19,7 @@ class ExtractedVideoData:
     """Provider data. Omitted fields receive defaults in BaseExtractor."""
 
     video_url: str | None = None
-    video_input_file: InputFile | None = None
+    video_file: Path | str | None = None
     music_url: str | None = ""
     images_urls: list[str] | None = field(default_factory=list)
     height: int | None = None
@@ -48,7 +48,7 @@ class BaseExtractor(ABC):
             data = await self._extract_video_data(url)
             return InfoVideoTikTok(
                 video_url=data.video_url,
-                video_input_file=data.video_input_file,
+                video_file=data.video_file,
                 music_url=data.music_url,
                 images_urls=data.images_urls,
                 height=data.height,
@@ -60,17 +60,12 @@ class BaseExtractor(ABC):
     async def _extract_video_data(self, url: str) -> ExtractedVideoData:
         """Obtain provider data; leave defaults and exception translation here."""
 
-    async def get_video_file_url(self, url: str) -> str:
-        """Compatibility entry point for callers that require a public URL.
-
-        File-only and slideshow providers fail through the same contract so
-        callers can continue to another provider.
-        """
+    async def get_inline_video(self, url: str) -> tuple[str, str | None]:
         with self._translate_errors():
             info = await self.get_video_info(url)
             if not info.video_url:
                 raise ValueError("Provider did not return a public video URL")
-            return info.video_url
+            return info.video_url, None
 
     @contextmanager
     def _translate_errors(self) -> Iterator[None]:

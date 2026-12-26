@@ -30,7 +30,7 @@ async def test_cancelled_text_download_removes_personal_status(
     harness = StatusHarness(monkeypatch)
     monkeypatch.setattr(
         InstagramService,
-        "get_photos_album",
+        "get_photos",
         AsyncMock(side_effect=asyncio.CancelledError),
     )
     handler = InstagramPostDownloadHandler(event=harness.message, bot=harness.bot)
@@ -61,7 +61,7 @@ async def test_generation_wait_is_temporary_and_final_response_persists(
         yield StreamChunk("An", "content")
         yield StreamChunk("swer", "content")
 
-    async def vision_stream(*args: object) -> AsyncGenerator[str]:
+    async def vision_stream(*args: object, **kwargs: object) -> AsyncGenerator[str]:
         if failure:
             raise OSError("generation failed")
         yield "An"
