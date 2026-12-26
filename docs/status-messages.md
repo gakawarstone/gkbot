@@ -16,9 +16,8 @@ retrying a potentially successful send.
 
 `temporary_status` owns cleanup; `StatusMessage` routes edits and deletion to the
 ordinary or ephemeral API. Cleanup errors must not hide failure or cancellation.
-`keep()` preserves an edited error notice. Successful deletion is tracked
-separately, so final cleanup cannot delete the same ephemeral ID again after
-`publish()`; Telegram may reuse expired or deleted ephemeral IDs.
+`keep()` preserves an edited error notice. After a successful deletion, cleanup
+must skip that ID because Telegram may reuse it for another ephemeral message.
 
 Generation uses `publish()` to replace the waiting notice with a persistent,
 ordinary response. Making the final response ephemeral would change its

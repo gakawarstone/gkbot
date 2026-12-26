@@ -23,8 +23,7 @@ _DEFAULT_LINK_PREVIEW = Default("link_preview")
 class StatusMessage:
     _message: Message
     _receiver_user_id: int | None = None
-    _deleted: bool = field(default=False, init=False)
-    _keep: bool = field(default=False, init=False)
+    _needs_cleanup: bool = field(default=True, init=False)
 
     async def edit_text(self, text: str) -> None:
         if self._message.ephemeral_message_id is None:
@@ -42,7 +41,7 @@ class StatusMessage:
 
     async def delete(self) -> None:
         """Best-effort cleanup must not hide a download error or cancellation."""
-        if self._deleted:
+        if not self._needs_cleanup:
             return
         try:
             if self._message.ephemeral_message_id is None:
@@ -59,11 +58,11 @@ class StatusMessage:
         except TelegramAPIError:
             logger.warning("Could not delete temporary status message", exc_info=True)
         else:
-            self._deleted = True
+            self._needs_cleanup = False
 
     def keep(self) -> None:
         """Preserve an error notice, matching the ordinary-message behavior."""
-        self._keep = True
+        self._needs_cleanup = False
 
     async def publish(
         self,
@@ -143,5 +142,4 @@ async def temporary_status(
             await status.edit_text(text)
         yield status
     finally:
-        if not status._keep:
-            await status.delete()
+        await status.delete()
